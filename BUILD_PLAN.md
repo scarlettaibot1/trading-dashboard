@@ -37,8 +37,8 @@
 │  Convex (Real-time Database)                                │
 │  - trades table                                             │
 │  - daily_snapshots table                                    │
-│  - notes table (Phase 2)                                    │
-│  - alerts table (Phase 2)                                   │
+│  - botJournals table (Phase 3) ✅                           │
+│  - botIncidents table (Phase 3) ✅                          │
 │  Convex Functions:                                          │
 │  - mutations: upsertTrade, upsertSnapshot, etc.             │
 │  - queries: getTrades, getSnapshots, getStrategyStats, etc. │
@@ -554,8 +554,8 @@ trading-dashboard/
 │   ├── stats.ts                # Strategy stats + key metrics queries
 │   ├── syncState.ts            # Sync state tracking
 │   ├── crons.ts                # Scheduled jobs
-│   ├── notes.ts                # Phase 2
-│   └── alerts.ts               # Phase 2
+│   ├── botJournals.ts          # Phase 3: journal queries + mutations
+│   └── botIncidents.ts         # Phase 3: incident queries + mutations
 ├── scripts/
 │   ├── sync-to-convex.ts       # Main sync script
 │   ├── sync-config.json        # Bot directory mapping
@@ -1187,3 +1187,243 @@ This is a 14-hour build spread across 9 phases. The MVP delivers a fully functio
 - Professional dark theme
 
 Phase 2 adds notes, risk metrics, alerts, and strategy comparison — but the MVP alone gives Quaid everything he needs to monitor his bots from his phone in Cabo.
+
+---
+
+## 17. Dashboard Clarity Phase (Post-MVP)
+
+**Status: PHASES 1-3 COMPLETE** (2026-04-14)
+
+This multi-phase improvement plan focuses on making the dashboard self-improving and production-clear before adding new features.
+
+### Phase 1: Dashboard Clarity ✅ DONE
+
+**Goal:** Make the existing dashboard clear about what it's showing and how strategies relate to bots.
+
+**Completed:**
+
+1. **Overview bot-type filtering** — Added `BotFilter` component to the overview page. User can switch between:
+   - All (combined) — default
+   - Scalping only
+   - Swing only
+   - Intraday only
+   - All dashboard widgets (MetricsCards, EquityCurve, DailyPnlChart, RecentTrades) respect the filter.
+
+2. **Strategies tab categorization** — Strategies are now grouped into:
+   - **Active Strategies** — Real trading strategies currently running (MomentumScalp, IntradayMR, MeanReversion, LevSwing, ORB, VWAPBounce)
+   - **Dormant Strategies** — Paused strategies (none currently, but the infrastructure is ready)
+   - **System Actions** — Maintenance/risk management (MaxLossBackstop, Reconciliation)
+   - Each strategy clearly shows which bot it belongs to.
+   - Charts only show active strategies; system actions are visually de-emphasized.
+
+3. **Convex query updates:**
+   - `snapshots.getDailyPnl` now accepts `bot` param for per-bot daily P&L.
+   - `trades.getRecent` now accepts `bot` param for bot-filtered recent trades.
+
+**Files changed:**
+- `app/page.tsx` — client component with bot filter state
+- `app/strategies/page.tsx` — grouped strategy tables + filtered charts
+- `components/dashboard/bot-filter.tsx` — NEW: bot filter pill buttons
+- `components/dashboard/equity-curve.tsx` — accepts `bot` prop, single-bot vs combined view
+- `components/dashboard/daily-pnl-chart.tsx` — accepts `bot` prop
+- `components/dashboard/recent-trades.tsx` — accepts `bot` prop
+- `convex/snapshots.ts` — `getDailyPnl` supports `bot` filter
+- `convex/trades.ts` — `getRecent` supports `bot` filter
+- `lib/constants.ts` — added `STRATEGY_META`, `CATEGORY_LABELS`, `CATEGORY_DESCRIPTIONS`
+
+### Phase 2: Bot Memory Foundation ✅ DONE
+
+**Status: COMPLETE** (2026-04-14)
+
+**Goal:** Build the per-bot markdown memory structure and daily journal generation foundation.
+
+**Completed:**
+
+1. **Per-bot memory directory structure** — Created `memory/` in each of the 3 active bot projects:
+   - `algo-trading-scalping/memory/`
+   - `algo-trading-swing/memory/`
+   - `algo-trading-intraday/memory/`
+
+   Each contains:
+   - `README.md` — Documents the memory structure, data sources, and active strategies
+   - `strategy-notes.md` — Persistent strategy observations (populated over time)
+   - `journal/YYYY-MM-DD.md` — Auto-generated daily trading journals
+   - `incidents/YYYY-MM-DD.md` — Auto-extracted incident reports
+
+2. **Daily journal generation script** — `tools/generate-bot-journal.py`
+   - Reads `logs/trades_YYYYMMDD.json` for trade data
+   - Reads `logs/bot_YYYYMMDD.log` for operational context
+   - Reads `config.json` for risk parameter snapshot
+   - Produces per-bot daily journal with:
+     - Trade table (time, action, symbol, qty, price, strategy, reason)
+     - Strategy breakdown summary
+     - Open positions (extracted from log equity lines)
+     - Config snapshot (risk params at time of trading)
+     - Estimated P&L (FIFO buy/sell matching)
+   - Shell wrapper: `tools/generate-bot-journal.sh`
+   - Supports: single date, `--backfill`, `--backfill --since YYYY-MM-DD`, `--dry-run`
+
+3. **Incident extraction** — Built into the journal generator
+   - Extracts real operational incidents from bot logs (not routine noise)
+   - Categories: ERROR, orphaned_position, phantom_state, margin_warning, order_timeout, crash, traceback, max_loss_backstop, etc.
+   - Noise filtering: ignores config dumps, DRY RUN lines, routine position caps, startup throttles
+   - Produces separate `incidents/YYYY-MM-DD.md` grouped by category with timestamps
+
+4. **Initial backfill** — Ran across all 3 bots, all available dates:
+   - 50 daily journals generated
+   - 33 incident reports extracted
+   - Covers 2026-02-26 through 2026-04-14
+
+**Files created/changed:**
+- `projects/algo-trading-scalping/memory/` — README, strategy-notes, journal/*, incidents/*
+- `projects/algo-trading-swing/memory/` — README, strategy-notes, journal/*, incidents/*
+- `projects/algo-trading-intraday/memory/` — README, strategy-notes, journal/*, incidents/*
+- `tools/generate-bot-journal.py` — Main journal generation script
+- `tools/generate-bot-journal.sh` — Shell wrapper
+
+**Markdown is source of truth:** All bot memory is in markdown files within each bot's project directory. No Convex/dashboard ingestion yet — that comes in Phase 3.
+
+### Phase 3: Dashboard Memory Ingestion ✅ DONE + ACTIVATED
+
+**Status: FULLY DEPLOYED & VERIFIED** (2026-04-14)
+
+**Goal:** Build the Convex ingestion layer to bring bot journal/incident markdown into the dashboard database, enabling visibility and future insights.
+
+**Completed (code):**
+
+1. **New Convex tables** — Added `botJournals` and `botIncidents` to schema:
+   - `botJournals`: bot, date, dayOfWeek, trade/buy/sell counts, estimated P&L, equity, symbols, strategies, incident count, full raw markdown, syncedAt. Indexed by bot+date, bot, date.
+   - `botIncidents`: bot, date, category, timestamp, detail, symbol (extracted), syncedAt. Indexed by bot+date, bot, date, category, bot+category.
+
+2. **Convex queries** — `convex/botJournals.ts` and `convex/botIncidents.ts`:
+   - `botJournals.list` — List journals with bot/date-range filters, paginated
+   - `botJournals.getByBotDate` — Get a specific journal by bot+date
+   - `botJournals.upsert` — Single journal upsert (dedup by bot+date)
+   - `botJournals.upsertBatch` — Batch upsert for backfill
+   - `botIncidents.list` — List incidents with bot/category/date-range filters
+   - `botIncidents.getSummary` — Incident counts by category, bot, and date
+   - `botIncidents.upsertBatch` — Batch upsert with dedup by bot+date+timestamp+category+detail
+   - `botIncidents.insertBatch` — Fast insert without dedup (for use after clearForDate in backfill)
+   - `botIncidents.clearForDate` — Clear incidents for re-ingestion
+
+3. **Journal/incident sync script** — `scripts/sync-journals-to-convex.ts`:
+   - Parses journal markdown: extracts day-of-week, trade counts, estimated P&L, equity, symbols, strategies, incident count, stores full raw markdown
+   - Parses incident markdown: extracts category (normalized to snake_case), timestamp, detail, auto-detects symbol from log line
+   - Supports: `--backfill` (all dates), `--date YYYY-MM-DD`, `--since YYYY-MM-DD`, default (today)
+   - Backfill mode uses clear+insert pattern to avoid Convex read limits (32K doc limit hit with dedup on large datasets)
+   - Daily mode uses dedup upsert for incremental safety
+   - Batches incidents in groups of 20 for Convex mutation limits
+   - Connects via `ConvexHttpClient` using `NEXT_PUBLIC_CONVEX_URL`
+
+4. **launchd schedule** — `scripts/com.trading-dashboard.sync-journals.plist`:
+   - Runs daily at 1:50 PM PT (after journal generation at 1:45 PM PT, after market close)
+   - Logs to `~/.openclaw/workspace/logs/journal-sync.log`
+   - Includes `NEXT_PUBLIC_CONVEX_URL` env var for Convex connectivity
+
+**Activated & Verified (2026-04-14):**
+
+5. **Convex deployment** — Schema + functions deployed to both environments:
+   - **Dev:** `dashing-anteater-724.convex.cloud` — all indexes created, functions live
+   - **Prod:** `avid-marten-817.convex.cloud` — all indexes created, functions live
+
+6. **Backfill completed** — All historical journal/incident data ingested:
+   - **50 journals** across 3 bots (scalping: 15, swing: 20, intraday: 15)
+   - **15,373 incidents** across 3 bots (scalping: 4,358, swing: 5,557, intraday: 5,458)
+   - Incident categories: error (15,095), orphaned_position (110), order_timeout (77), phantom_state (72), margin_warning (19)
+   - Date range: 2026-02-26 through 2026-04-14
+   - Backfill run on both dev and prod
+
+7. **Queries verified live:**
+   - `botJournals.list` — returns journals with full parsed data (trade counts, P&L, symbols, strategies)
+   - `botJournals.getByBotDate` — specific journal lookup works (tested: scalping 2026-04-14)
+   - `botIncidents.getSummary` — aggregated counts by category/bot/date
+   - `botIncidents.list` — filtered incident listing
+
+8. **launchd job installed and loaded:**
+   - Plist copied to `~/Library/LaunchAgents/com.trading-dashboard.sync-journals.plist`
+   - Loaded via `launchctl load` — confirmed running (exit status 0)
+   - Will fire daily at 1:50 PM PT automatically
+
+**Files created/changed:**
+- `convex/schema.ts` — Added `botJournals` and `botIncidents` table definitions
+- `convex/botJournals.ts` — NEW: queries + mutations for journal data
+- `convex/botIncidents.ts` — NEW: queries + mutations for incident data (including `insertBatch` for backfill)
+- `convex/crons.ts` — Added note about local journal sync schedule
+- `scripts/sync-journals-to-convex.ts` — NEW: markdown parser + Convex ingestion (with backfill mode fix)
+- `scripts/com.trading-dashboard.sync-journals.plist` — NEW: launchd schedule (with env vars)
+
+**Data flow (Phase 3) — LIVE:**
+```
+Bot logs → generate-bot-journal.py → memory/journal/*.md + memory/incidents/*.md
+                                          ↓ (launchd 1:50 PM PT daily)
+                                   sync-journals-to-convex.ts
+                                          ↓
+                                   Convex: botJournals + botIncidents tables
+                                          ↓ (real-time subscriptions)
+                                   Dashboard queries (ready for Phase 4 UI)
+```
+
+### Phase 4: Dashboard Memory UI + Insights ✅ DONE
+
+**Status: COMPLETE** (2026-04-14)
+
+**Goal:** Add dashboard pages/components to visualize journal and incident data. Surface health insights on overview.
+
+**Completed:**
+
+1. **Bot Journal page** (`/journal`) — Timeline of daily bot journals:
+   - Grouped by date with expandable entries per bot
+   - Shows trade counts, buy/sell breakdown, estimated P&L, incident badges
+   - Symbol tags for quick scanning
+   - Expandable raw markdown view of full journal
+   - BotFilter support (All / Scalping / Swing / Intraday)
+   - Mobile-responsive card layout
+
+2. **Incidents page** (`/incidents`) — Full incident log with filtering and trends:
+   - Summary cards: total incidents + top 3 categories with counts
+   - Incident trend chart (Recharts bar chart, incidents per day over time)
+   - Bot and category filter dropdowns
+   - Paginated incident table (desktop: full table, mobile: card layout)
+   - Color-coded category badges
+   - 50 per page with pagination controls
+
+3. **Incident Trend Chart component** — `components/dashboard/incident-trend-chart.tsx`:
+   - Recharts bar chart showing daily incident volume
+   - Matches existing chart styling (dark theme, consistent tooltips, axes)
+   - Driven by `getSummary.byDate` data (no new Convex query needed)
+
+4. **Bot Health Cards on Overview** — `components/dashboard/bot-health-cards.tsx`:
+   - Added to overview page between charts and recent trades
+   - 3-column layout: Recent Activity (7-day journal stats, avg trades/day, P&L trend), Incident Summary (total + top categories), Active Bots (which bots are running, latest journal date)
+   - Respects bot filter
+   - Links to Journal and Incidents pages
+
+5. **Navigation updated** — Added Journal (BookOpen icon) and Incidents (ShieldAlert icon) to sidebar + mobile bottom tabs
+
+**Files created:**
+- `app/journal/page.tsx` — Bot journal timeline page
+- `app/incidents/page.tsx` — Incident log with filtering
+- `components/dashboard/incident-trend-chart.tsx` — Incident trend bar chart
+- `components/dashboard/bot-health-cards.tsx` — Bot health insight cards
+
+**Files changed:**
+- `components/layout/navigation.tsx` — Added Journal + Incidents nav links
+- `app/page.tsx` — Added BotHealthCards to overview page
+
+**What was NOT built (deferred to Phase 5+):**
+- Automated insights generation (e.g., "VWAPBounce underperforming this week") — needs more data + AI analysis layer
+- Weekly summary generator that distills daily journals into strategy-notes.md — needs a cron/agent job, not a dashboard feature
+- Strategy performance tracking over windowed time ranges (7d, 30d, 90d) — can be added to Strategies page later
+- Approval workflow — explicitly Phase 5
+
+### Phase 5: Approval Workflow + Self-Improving Loop (NEXT)
+
+**Goal:** Close the loop — bot reads its own memory, proposes parameter adjustments, Quaid approves.
+
+- Bot reads strategy-notes.md and recent journals before trading decisions
+- Proposes config changes based on observed patterns
+- Dashboard approval UI: Quaid reviews and approves/rejects parameter changes
+- Automated weekly performance reviews with trend analysis
+- Automated insights generation (moved from Phase 4 — requires AI analysis layer)
+- Weekly summary generator (moved from Phase 4 — cron job, not UI)
+- Windowed strategy performance tracking (7d/30d/90d)

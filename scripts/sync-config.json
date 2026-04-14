@@ -1,0 +1,14 @@
+{
+  "bots": {
+    "scalping": {
+      "logDir": "/Users/kade/.openclaw/workspace/projects/algo-trading-scalping/logs"
+    },
+    "swing": {
+      "logDir": "/Users/kade/.openclaw/workspace/projects/algo-trading-swing/logs"
+    },
+    "intraday": {
+      "logDir": "/Users/kade/.openclaw/workspace/projects/algo-trading-intraday/logs"
+    }
+  },
+  "startingEquity": 100000
+}
