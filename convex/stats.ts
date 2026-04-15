@@ -189,9 +189,12 @@ export const getKeyMetrics = query({
           ? (meanReturn / stdDev) * Math.sqrt(252)
           : null;
 
-      // Trades stats
+      // Trades stats — win rate uses sells only (wins + losses) as denominator
+      // to match strategy-level calculation in getStrategyStats
       const totalTrades = sorted.reduce((sum, s) => sum + s.totalTrades, 0);
       const totalWins = sorted.reduce((sum, s) => sum + s.totalWins, 0);
+      const totalLosses = sorted.reduce((sum, s) => sum + s.totalLosses, 0);
+      const totalSells = totalWins + totalLosses;
 
       return {
         totalEquity: latestEquity,
@@ -203,7 +206,7 @@ export const getKeyMetrics = query({
         currentStreak: { type: streakType, days: streakDays },
         sharpeRatio: sharpe,
         totalTrades,
-        overallWinRate: totalTrades > 0 ? (totalWins / totalTrades) * 100 : 0,
+        overallWinRate: totalSells > 0 ? (totalWins / totalSells) * 100 : 0,
       };
     }
 
@@ -275,8 +278,12 @@ export const getKeyMetrics = query({
         ? (meanReturn / stdDev) * Math.sqrt(252)
         : null;
 
+    // Win rate uses sells only (wins + losses) as denominator
+    // to match strategy-level calculation in getStrategyStats
     const totalTrades = sorted.reduce((sum, s) => sum + s.tradeCount, 0);
     const totalWins = sorted.reduce((sum, s) => sum + s.winCount, 0);
+    const totalLosses = sorted.reduce((sum, s) => sum + s.lossCount, 0);
+    const totalSells = totalWins + totalLosses;
 
     return {
       totalEquity: latestEquity,
@@ -288,7 +295,7 @@ export const getKeyMetrics = query({
       currentStreak: { type: streakType, days: streakDays },
       sharpeRatio: sharpe,
       totalTrades,
-      overallWinRate: totalTrades > 0 ? (totalWins / totalTrades) * 100 : 0,
+      overallWinRate: totalSells > 0 ? (totalWins / totalSells) * 100 : 0,
     };
   },
 });

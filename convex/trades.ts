@@ -66,8 +66,8 @@ export const getRecent = query({
         .query("trades")
         .withIndex("by_bot", (q) => q.eq("bot", args.bot!))
         .order("desc")
-        .collect();
-      return trades.slice(0, limit);
+        .take(limit);
+      return trades;
     }
     const trades = await ctx.db.query("trades").order("desc").take(limit);
     return trades;

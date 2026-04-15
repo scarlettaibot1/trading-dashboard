@@ -38,6 +38,7 @@ import { useMemo } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { DateRangePicker } from "@/components/layout/date-range-picker";
 import { useDateRange } from "@/lib/hooks/useDateRange";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 interface StrategyStatRow {
   strategy: string;
@@ -110,6 +111,7 @@ export default function StrategiesPage() {
 
   if (!stats) {
     return (
+      <ErrorBoundary>
       <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
         <PageHeader
           title="Strategy Performance"
@@ -124,11 +126,13 @@ export default function StrategiesPage() {
         />
         <Skeleton className="h-[400px] w-full" />
       </div>
+      </ErrorBoundary>
     );
   }
 
   if (stats.length === 0) {
     return (
+      <ErrorBoundary>
       <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
         <PageHeader
           title="Strategy Performance"
@@ -149,10 +153,12 @@ export default function StrategiesPage() {
           </CardContent>
         </Card>
       </div>
+      </ErrorBoundary>
     );
   }
 
   return (
+    <ErrorBoundary>
     <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto">
       <PageHeader
         title="Strategy Performance"
@@ -502,5 +508,6 @@ export default function StrategiesPage() {
         </>
       )}
     </div>
+    </ErrorBoundary>
   );
 }

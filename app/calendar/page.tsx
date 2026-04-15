@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatPnl } from "@/lib/format";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 function getDaysInMonth(year: number, month: number) {
   return new Date(year, month + 1, 0).getDate();
@@ -110,16 +111,19 @@ export default function CalendarPage() {
 
   if (!dailyPnl) {
     return (
+      <ErrorBoundary>
       <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
         <h2 className="text-lg font-semibold">P&L Calendar</h2>
         <Skeleton className="h-[500px] w-full" />
       </div>
+      </ErrorBoundary>
     );
   }
 
   const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
   return (
+    <ErrorBoundary>
     <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
       <h2 className="text-lg font-semibold">P&L Calendar</h2>
 
@@ -294,5 +298,6 @@ export default function CalendarPage() {
         </Card>
       )}
     </div>
+    </ErrorBoundary>
   );
 }

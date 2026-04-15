@@ -23,6 +23,7 @@ import {
   XCircle,
   Timer,
 } from "lucide-react";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 const TYPE_LABELS: Record<string, string> = {
   param_change: "Parameter Change",
@@ -88,6 +89,7 @@ export default function SuggestionsPage() {
   };
 
   return (
+    <ErrorBoundary>
     <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -399,5 +401,6 @@ export default function SuggestionsPage() {
         </div>
       )}
     </div>
+    </ErrorBoundary>
   );
 }

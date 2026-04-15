@@ -30,6 +30,7 @@ import {
   ChevronRight,
   ShieldAlert,
 } from "lucide-react";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 const CATEGORY_LABELS: Record<string, string> = {
   error: "Error",
@@ -100,6 +101,7 @@ export default function IncidentsPage() {
   const totalPages = incidents ? Math.ceil(incidents.length / PAGE_SIZE) : 0;
 
   return (
+    <ErrorBoundary>
     <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
       <div className="flex items-center gap-2">
         <ShieldAlert className="size-5 text-destructive" />
@@ -344,5 +346,6 @@ export default function IncidentsPage() {
         </CardContent>
       </Card>
     </div>
+    </ErrorBoundary>
   );
 }
