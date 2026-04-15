@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.trading-dashboard.sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/npx</string>
+    <string>tsx</string>
+    <string>/Users/kade/.openclaw/workspace/projects/trading-dashboard/scripts/sync-to-convex.ts</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/kade/.openclaw/workspace/logs/trading-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/kade/.openclaw/workspace/logs/trading-sync-errors.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>NEXT_PUBLIC_CONVEX_URL</key>
+    <string>https://dashing-anteater-724.convex.cloud</string>
+  </dict>
+  <key>WorkingDirectory</key>
+  <string>/Users/kade/.openclaw/workspace/projects/trading-dashboard</string>
+</dict>
+</plist>

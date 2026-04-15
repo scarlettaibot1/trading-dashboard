@@ -90,4 +90,30 @@ export default defineSchema({
     .index("by_date", ["date"])
     .index("by_category", ["category"])
     .index("by_bot_category", ["bot", "category"]),
+
+  // ── Phase 5: Self-Improving Loop — Bot Suggestions ──
+
+  // Bot-proposed parameter changes or observations.
+  // Bots NEVER self-edit — they submit proposals here for human review.
+  botSuggestions: defineTable({
+    bot: v.string(), // "scalping" | "swing" | "intraday"
+    strategy: v.optional(v.string()), // target strategy, if applicable
+    type: v.string(), // "param_change" | "strategy_toggle" | "risk_adjustment" | "observation"
+    title: v.string(), // short human-readable title
+    description: v.string(), // detailed explanation with evidence
+    evidence: v.string(), // data/stats backing the suggestion (markdown)
+    currentValue: v.optional(v.string()), // current param value (stringified)
+    proposedValue: v.optional(v.string()), // proposed new value (stringified)
+    configPath: v.optional(v.string()), // config key path, e.g. "strategies.VWAPBounce.max_position_size"
+    priority: v.string(), // "low" | "medium" | "high" | "critical"
+    status: v.string(), // "pending" | "approved" | "rejected" | "expired"
+    reviewedAt: v.optional(v.string()), // ISO timestamp of review
+    reviewNote: v.optional(v.string()), // Quaid's note on why approved/rejected
+    createdAt: v.string(), // ISO timestamp of submission
+    expiresAt: v.optional(v.string()), // optional expiry (stale suggestions auto-expire)
+  })
+    .index("by_status", ["status"])
+    .index("by_bot", ["bot"])
+    .index("by_bot_status", ["bot", "status"])
+    .index("by_createdAt", ["createdAt"]),
 });

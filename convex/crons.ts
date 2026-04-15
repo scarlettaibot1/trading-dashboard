@@ -10,6 +10,13 @@ crons.daily(
   internal.snapshots.recalculateToday
 );
 
+// Phase 5: Expire stale pending suggestions daily at 6 AM PT (13:00 UTC)
+crons.daily(
+  "expire stale suggestions",
+  { hourUTC: 13, minuteUTC: 0 },
+  internal.botSuggestions.expireStale
+);
+
 // NOTE: Journal/incident ingestion runs locally via launchd (reads local markdown files).
 // Schedule: 1:50 PM PT daily (after journal generation at 1:45 PM PT).
 // See: scripts/com.trading-dashboard.sync-journals.plist

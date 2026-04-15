@@ -10,6 +10,7 @@
 
 import type * as botIncidents from "../botIncidents.js";
 import type * as botJournals from "../botJournals.js";
+import type * as botSuggestions from "../botSuggestions.js";
 import type * as crons from "../crons.js";
 import type * as snapshots from "../snapshots.js";
 import type * as stats from "../stats.js";
@@ -25,6 +26,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   botIncidents: typeof botIncidents;
   botJournals: typeof botJournals;
+  botSuggestions: typeof botSuggestions;
   crons: typeof crons;
   snapshots: typeof snapshots;
   stats: typeof stats;
