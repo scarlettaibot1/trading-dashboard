@@ -17,9 +17,17 @@ import {
   CartesianGrid,
 } from "recharts";
 
-export function EquityCurve({ bot }: { bot?: string }) {
+interface EquityCurveProps {
+  bot?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export function EquityCurve({ bot, startDate, endDate }: EquityCurveProps) {
   const snapshots = useQuery(api.snapshots.getEquityCurve, {
     bot: bot || undefined,
+    startDate,
+    endDate,
   });
 
   const isSingleBot = !!bot;

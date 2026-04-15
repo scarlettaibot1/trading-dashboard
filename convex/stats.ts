@@ -93,6 +93,8 @@ export const getStrategyStats = query({
 export const getKeyMetrics = query({
   args: {
     bot: v.optional(v.string()),
+    startDate: v.optional(v.string()),
+    endDate: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // Get snapshots
@@ -102,9 +104,21 @@ export const getKeyMetrics = query({
         .query("dailySnapshots")
         .withIndex("by_bot_date", (q) => q.eq("bot", args.bot!))
         .collect();
+      if (args.startDate) {
+        snapshots = snapshots.filter((s) => s.date >= args.startDate!);
+      }
+      if (args.endDate) {
+        snapshots = snapshots.filter((s) => s.date <= args.endDate!);
+      }
     } else {
       // Use aggregates for combined view
-      const aggs = await ctx.db.query("dailyAggregate").collect();
+      let aggs = await ctx.db.query("dailyAggregate").collect();
+      if (args.startDate) {
+        aggs = aggs.filter((a) => a.date >= args.startDate!);
+      }
+      if (args.endDate) {
+        aggs = aggs.filter((a) => a.date <= args.endDate!);
+      }
       const sorted = aggs.sort((a, b) => a.date.localeCompare(b.date));
 
       if (sorted.length === 0) {

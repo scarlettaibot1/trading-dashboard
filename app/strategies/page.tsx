@@ -35,6 +35,9 @@ import {
   ReferenceLine,
 } from "recharts";
 import { useMemo } from "react";
+import { PageHeader } from "@/components/layout/page-header";
+import { DateRangePicker } from "@/components/layout/date-range-picker";
+import { useDateRange } from "@/lib/hooks/useDateRange";
 
 interface StrategyStatRow {
   strategy: string;
@@ -70,10 +73,20 @@ const CATEGORY_BADGE_STYLES: Record<StrategyCategory, string> = {
 };
 
 export default function StrategiesPage() {
-  const stats = useQuery(api.stats.getStrategyStats, {});
+  const { startDate, endDate, preset, setPreset, dateRange, setCustomRange } =
+    useDateRange();
+
+  const stats = useQuery(api.stats.getStrategyStats, {
+    startDate,
+    endDate,
+  });
 
   const { grouped, activeStrategies } = useMemo(() => {
-    if (!stats) return { grouped: new Map<StrategyCategory, StrategyStatRow[]>(), activeStrategies: [] as StrategyStatRow[] };
+    if (!stats)
+      return {
+        grouped: new Map<StrategyCategory, StrategyStatRow[]>(),
+        activeStrategies: [] as StrategyStatRow[],
+      };
 
     const map = new Map<StrategyCategory, StrategyStatRow[]>();
 
@@ -98,7 +111,17 @@ export default function StrategiesPage() {
   if (!stats) {
     return (
       <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
-        <h2 className="text-lg font-semibold">Strategy Performance</h2>
+        <PageHeader
+          title="Strategy Performance"
+          filters={
+            <DateRangePicker
+              preset={preset}
+              dateRange={dateRange}
+              onPresetChange={setPreset}
+              onCustomRangeChange={setCustomRange}
+            />
+          }
+        />
         <Skeleton className="h-[400px] w-full" />
       </div>
     );
@@ -107,7 +130,17 @@ export default function StrategiesPage() {
   if (stats.length === 0) {
     return (
       <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
-        <h2 className="text-lg font-semibold">Strategy Performance</h2>
+        <PageHeader
+          title="Strategy Performance"
+          filters={
+            <DateRangePicker
+              preset={preset}
+              dateRange={dateRange}
+              onPresetChange={setPreset}
+              onCustomRangeChange={setCustomRange}
+            />
+          }
+        />
         <Card>
           <CardContent>
             <div className="flex items-center justify-center h-[300px] text-muted-foreground text-sm">
@@ -121,7 +154,17 @@ export default function StrategiesPage() {
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto">
-      <h2 className="text-lg font-semibold">Strategy Performance</h2>
+      <PageHeader
+        title="Strategy Performance"
+        filters={
+          <DateRangePicker
+            preset={preset}
+            dateRange={dateRange}
+            onPresetChange={setPreset}
+            onCustomRangeChange={setCustomRange}
+          />
+        }
+      />
 
       {/* Grouped strategy tables */}
       {CATEGORY_ORDER.map((category) => {
@@ -192,7 +235,9 @@ export default function StrategiesPage() {
                             className="text-xs font-medium"
                             style={{
                               color:
-                                BOT_COLORS[getBotForStrategy(s.strategy, s.bot)],
+                                BOT_COLORS[
+                                  getBotForStrategy(s.strategy, s.bot)
+                                ],
                             }}
                           >
                             {BOT_LABELS[
@@ -313,7 +358,7 @@ export default function StrategiesPage() {
         );
       })}
 
-      {/* Charts — only for active strategies */}
+      {/* Charts -- only for active strategies */}
       {activeStrategies.length > 0 && (
         <>
           {/* P&L Comparison Chart */}
@@ -325,7 +370,10 @@ export default function StrategiesPage() {
               </p>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={Math.max(200, activeStrategies.length * 40)}>
+              <ResponsiveContainer
+                width="100%"
+                height={Math.max(200, activeStrategies.length * 40)}
+              >
                 <BarChart data={activeStrategies} layout="vertical">
                   <CartesianGrid
                     strokeDasharray="3 3"
@@ -388,7 +436,10 @@ export default function StrategiesPage() {
               </p>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={Math.max(200, activeStrategies.length * 40)}>
+              <ResponsiveContainer
+                width="100%"
+                height={Math.max(200, activeStrategies.length * 40)}
+              >
                 <BarChart data={activeStrategies} layout="vertical">
                   <CartesianGrid
                     strokeDasharray="3 3"

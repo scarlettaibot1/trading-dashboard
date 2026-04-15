@@ -16,9 +16,17 @@ import {
   Cell,
 } from "recharts";
 
-export function DailyPnlChart({ bot }: { bot?: string }) {
+interface DailyPnlChartProps {
+  bot?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export function DailyPnlChart({ bot, startDate, endDate }: DailyPnlChartProps) {
   const data = useQuery(api.snapshots.getDailyPnl, {
     bot: bot || undefined,
+    startDate,
+    endDate,
   });
 
   if (!data) {

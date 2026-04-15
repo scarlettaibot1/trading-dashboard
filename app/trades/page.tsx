@@ -29,18 +29,27 @@ import {
   formatShortDate,
 } from "@/lib/format";
 import { BOT_LABELS, BOT_COLORS, BOTS, STRATEGIES } from "@/lib/constants";
-import { Download, ChevronLeft, ChevronRight } from "lucide-react";
+import { Download, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { DateRangePicker } from "@/components/layout/date-range-picker";
+import { useDateRange } from "@/lib/hooks/useDateRange";
 
 const PAGE_SIZE = 50;
 
 export default function TradesPage() {
   const [bot, setBot] = useState<string>("all");
   const [strategy, setStrategy] = useState<string>("all");
+  const [symbol, setSymbol] = useState("");
   const [page, setPage] = useState(0);
+  const { startDate, endDate, preset, setPreset, dateRange, setCustomRange } =
+    useDateRange();
 
   const trades = useQuery(api.trades.list, {
     bot: bot === "all" ? undefined : bot,
     strategy: strategy === "all" ? undefined : strategy,
+    symbol: symbol.trim() || undefined,
+    startDate,
+    endDate,
     limit: 500,
   });
 
@@ -90,17 +99,41 @@ export default function TradesPage() {
 
   return (
     <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Trade History</h2>
-        <Button variant="outline" size="sm" onClick={exportCSV}>
-          <Download data-icon="inline-start" className="size-3.5" />
-          Export CSV
-        </Button>
-      </div>
+      <PageHeader
+        title="Trade History"
+        actions={
+          <Button variant="outline" size="sm" onClick={exportCSV}>
+            <Download data-icon="inline-start" className="size-3.5" />
+            Export CSV
+          </Button>
+        }
+        filters={
+          <DateRangePicker
+            preset={preset}
+            dateRange={dateRange}
+            onPresetChange={(p) => {
+              setPreset(p);
+              setPage(0);
+            }}
+            onCustomRangeChange={(r) => {
+              setCustomRange(r);
+              setPage(0);
+            }}
+          />
+        }
+      />
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
-        <Select value={bot} onValueChange={(v) => { if (v !== null) { setBot(v); setPage(0); } }}>
+        <Select
+          value={bot}
+          onValueChange={(v) => {
+            if (v !== null) {
+              setBot(v);
+              setPage(0);
+            }
+          }}
+        >
           <SelectTrigger>
             <SelectValue placeholder="Bot" />
           </SelectTrigger>
@@ -114,7 +147,15 @@ export default function TradesPage() {
           </SelectContent>
         </Select>
 
-        <Select value={strategy} onValueChange={(v) => { if (v !== null) { setStrategy(v); setPage(0); } }}>
+        <Select
+          value={strategy}
+          onValueChange={(v) => {
+            if (v !== null) {
+              setStrategy(v);
+              setPage(0);
+            }
+          }}
+        >
           <SelectTrigger>
             <SelectValue placeholder="Strategy" />
           </SelectTrigger>
@@ -127,6 +168,20 @@ export default function TradesPage() {
             ))}
           </SelectContent>
         </Select>
+
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Search symbol..."
+            value={symbol}
+            onChange={(e) => {
+              setSymbol(e.target.value);
+              setPage(0);
+            }}
+            className="bg-secondary/50 border border-border rounded-md pl-8 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground w-36 focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+        </div>
       </div>
 
       {/* Table */}
@@ -246,7 +301,9 @@ export default function TradesPage() {
                           {formatPnl(trade.pnl)}
                         </span>
                       ) : (
-                        <span className="text-muted-foreground text-sm">—</span>
+                        <span className="text-muted-foreground text-sm">
+                          —
+                        </span>
                       )}
                     </div>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">

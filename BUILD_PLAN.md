@@ -1416,14 +1416,1201 @@ Bot logs → generate-bot-journal.py → memory/journal/*.md + memory/incidents/
 - Strategy performance tracking over windowed time ranges (7d, 30d, 90d) — can be added to Strategies page later
 - Approval workflow — explicitly Phase 5
 
-### Phase 5: Approval Workflow + Self-Improving Loop (NEXT)
+### Phase 5: Approval Workflow + Self-Improving Loop ✅ DONE
 
-**Goal:** Close the loop — bot reads its own memory, proposes parameter adjustments, Quaid approves.
+**Status: COMPLETE** (2026-04-14)
 
-- Bot reads strategy-notes.md and recent journals before trading decisions
-- Proposes config changes based on observed patterns
-- Dashboard approval UI: Quaid reviews and approves/rejects parameter changes
-- Automated weekly performance reviews with trend analysis
-- Automated insights generation (moved from Phase 4 — requires AI analysis layer)
-- Weekly summary generator (moved from Phase 4 — cron job, not UI)
-- Windowed strategy performance tracking (7d/30d/90d)
+**Goal:** Close the loop — bot proposes parameter adjustments, Quaid approves/rejects via the dashboard. Full audit trail. Bots never self-edit.
+
+**Completed:**
+
+1. **`botSuggestions` Convex table** — New table with full schema:
+   - Fields: bot, strategy, type (param_change / strategy_toggle / risk_adjustment / observation), title, description, evidence, currentValue, proposedValue, configPath, priority (low/medium/high/critical), status (pending/approved/rejected/expired), reviewedAt, reviewNote, createdAt, expiresAt
+   - Indexes: by_status, by_bot, by_bot_status, by_createdAt
+
+2. **Convex queries & mutations** — `convex/botSuggestions.ts`:
+   - `list` — Filter by bot, status, type; sorted pending-first then by createdAt desc
+   - `pendingCount` — For nav badge (real-time count of pending suggestions)
+   - `get` — Single suggestion lookup by ID
+   - `submit` — Bot submits a new proposal (always starts as "pending")
+   - `approve` — Quaid approves; records timestamp + optional review note
+   - `reject` — Quaid rejects; records timestamp + optional review note
+   - `expireStale` (internalMutation) — Cron-driven: auto-expires pending suggestions past their expiresAt date
+
+3. **Suggestions dashboard page** (`/suggestions`):
+   - Status filter tabs (All / Pending / Approved / Rejected / Expired)
+   - BotFilter support (All / Scalping / Swing / Intraday)
+   - Expandable suggestion cards showing:
+     - Bot badge, type badge, priority indicator
+     - Title + strategy reference
+     - Expanded: full description, proposed change (current → proposed with config path), evidence block, metadata (timestamps), review note
+   - **Approve/Reject workflow** — two-step confirmation with optional note textarea
+   - Empty state with helpful guidance text
+   - Pending count badge in header
+
+4. **Navigation updated** — Added "Suggestions" (Lightbulb icon) to sidebar + mobile bottom tabs
+   - **Pending count badge** — Real-time amber badge showing number of pending suggestions in both desktop sidebar and mobile nav
+
+5. **Suggestion submission script** — `scripts/submit-suggestion.ts`:
+   - CLI tool for bots/Scarlet to submit proposals: `npx tsx scripts/submit-suggestion.ts --bot scalping --type param_change ...`
+   - Also supports piped JSON via stdin: `echo '{"bot":"scalping",...}' | npx tsx scripts/submit-suggestion.ts --stdin`
+   - Validates type and priority, computes expiry dates, submits to Convex
+   - Types: param_change, strategy_toggle, risk_adjustment, observation
+   - Priorities: low, medium, high, critical
+
+6. **Cron job: expire stale suggestions** — Added to `convex/crons.ts`:
+   - Runs daily at 6 AM PT (13:00 UTC)
+   - Auto-expires pending suggestions past their expiresAt date
+   - Records auto-expiry reason in reviewNote
+
+**Files created:**
+- `convex/botSuggestions.ts` — Queries + mutations (list, pendingCount, get, submit, approve, reject, expireStale)
+- `app/suggestions/page.tsx` — Full suggestions management page
+- `scripts/submit-suggestion.ts` — CLI submission tool for bots
+
+**Files changed:**
+- `convex/schema.ts` — Added `botSuggestions` table definition
+- `convex/crons.ts` — Added daily stale suggestion expiry cron
+- `components/layout/navigation.tsx` — Added Suggestions nav link with pending count badge
+
+**Safety boundaries (explicit):**
+- **Bots NEVER self-edit config.** They submit proposals only. All changes require Quaid's explicit approval.
+- **No auto-apply step.** Approved suggestions are recorded in the audit trail but do NOT automatically write back to bot config files. Quaid applies changes manually (or a future Phase 6 could add safe writeback with confirmation).
+- **Two-step approval** — clicking Approve/Reject opens a confirmation step with optional note, preventing accidental clicks.
+- **Stale suggestion expiry** — old proposals auto-expire so the queue doesn't grow stale.
+- **Full audit trail** — every suggestion records createdAt, reviewedAt, reviewNote, and status transitions.
+
+**Data flow (Phase 5):**
+```
+Bot observes patterns → submit-suggestion.ts → Convex: botSuggestions (status: pending)
+                                                       ↓ (real-time subscription)
+                                                Dashboard /suggestions page
+                                                       ↓ (Quaid reviews)
+                                                approve() or reject() mutation
+                                                       ↓
+                                                Audit trail recorded (reviewedAt, reviewNote, status)
+                                                       ↓ (if approved)
+                                                Quaid manually applies config change to bot
+```
+
+**What was NOT built (deferred to Phase 6+):**
+- Automated writeback of approved suggestions to bot config files — requires safe file-write layer + config reload signaling. Stopped at the correct safe boundary: approved suggestions are recorded but not auto-applied.
+- AI-driven insight generation from journal/trade data — requires inference layer (local model or Claude call) to analyze patterns and auto-generate suggestions. The submission pipeline is ready for this.
+- Weekly summary generator that distills daily journals → strategy-notes.md updates
+- Windowed strategy performance tracking (7d/30d/90d) on the Strategies page
+- Bot reading strategy-notes.md before trading decisions (bot-side integration, not dashboard)
+
+### Phase 6: AI Insights + Safe Writeback (NEXT)
+
+**Goal:** Add AI-powered analysis and optional safe writeback for approved suggestions.
+
+- Weekly performance review cron: analyze last 7 days of journals → auto-generate observation-type suggestions
+- AI insight generation: detect underperforming strategies, anomalous patterns, risk exposure drift
+- Safe writeback layer: approved param_change suggestions can optionally write to bot config.json with:
+  - Backup of current config before write
+  - Dry-run mode showing diff before apply
+  - Bot restart/reload signal after write
+  - Rollback capability
+- Strategy-notes.md auto-update from approved observations
+- Windowed strategy performance tracking (7d/30d/90d) on Strategies page
+
+---
+
+## OUTSTANDING ITEMS
+
+**Audit Date:** 2026-04-14
+**Completion:** ~95% of the original BUILD_PLAN.md MVP + enhancement phases 1-5 are implemented.
+
+The following items are mentioned in the plan but do not exist or differ from the spec. Items are grouped by priority.
+
+### Critical (blocks production readiness)
+
+_None._ The dashboard is functional as-is. All core pages render, data pipeline works, launchd jobs are installed, and Vercel deployment is configured.
+
+### Important (planned features that were not built or differ from spec)
+
+1. **`notes` table — Schema defined but no Convex functions or UI**
+   - Plan Section 2 defines a `notes` table for "Notes & learnings log"
+   - The table IS defined in `convex/schema.ts` (as part of the Phase 2 schema)
+   - **MISSING:** `convex/notes.ts` — no queries or mutations for the notes table
+   - **MISSING:** No UI page for notes (was deferred to Phase 2 per Section 8)
+   - Where: `convex/notes.ts`, `app/notes/page.tsx`
+   - Priority: Important (deferred to Phase 2)
+
+2. **`alerts` table — Schema defined but no Convex functions or UI**
+   - Plan Section 2 defines an `alerts` table for "Blocked trades / alerts"
+   - The table IS defined in `convex/schema.ts` (as part of the Phase 2 schema)
+   - **Wait:** Actually upon re-read, the `notes` and `alerts` tables are NOT in the actual `convex/schema.ts` file. They were in the plan's spec but never added to the real schema. The schema only has: trades, dailySnapshots, dailyAggregate, syncState, botJournals, botIncidents, botSuggestions.
+   - Where: `convex/schema.ts` (add tables), `convex/notes.ts`, `convex/alerts.ts`, respective UI pages
+   - Priority: Important (deferred to Phase 2 per Section 8)
+
+3. **`lib/types.ts` — Type definitions file** -- COMPLETE
+   - Plan Section 14 defines a comprehensive `lib/types.ts` with Trade, DailySnapshot, StrategyStats, KeyMetrics, DateRange, and DateRangePreset types
+   - **COMPLETE:** `lib/types.ts` created with all type definitions (Trade, DailySnapshot, StrategyStats, KeyMetrics, DateRange, DateRangePreset). Implemented 2026-04-14 as part of Phase A.
+   - Where: `/Users/kade/.openclaw/workspace/projects/trading-dashboard/lib/types.ts`
+
+4. **`lib/hooks/useDateRange.ts` — Shared date range hook** -- COMPLETE
+   - Plan Section 5 specifies shared state hooks
+   - **COMPLETE:** `lib/hooks/useDateRange.ts` created with preset support (7D, 30D, 90D, YTD, All) and custom date range inputs. Used on Overview, Trades, Strategies, and Journal pages. Implemented 2026-04-14 as part of Phase A.
+   - Note: `useBotFilter` was intentionally not extracted -- bot filter state remains inline per-page via `useState`, matching existing patterns.
+   - Where: `lib/hooks/useDateRange.ts`
+
+5. **PageHeader + DateRangePicker — Per-page header with date range filtering** -- COMPLETE
+   - Plan Section 5 specifies a global header bar with bot selector + date range
+   - **COMPLETE:** Implemented as `components/layout/page-header.tsx` (reusable page header) and `components/layout/date-range-picker.tsx` (date range with preset pills + custom date inputs). Applied to Overview, Trades, Strategies, and Journal pages. Implemented 2026-04-14 as part of Phase B.
+   - Design decision: per-page independent state instead of global context, matching existing bot filter pattern.
+   - Where: `components/layout/page-header.tsx`, `components/layout/date-range-picker.tsx`
+
+6. **Separate component files for trades/strategies/calendar — Not extracted**
+   - Plan Section 5 specifies:
+     - `components/trades/TradeTable.tsx`, `TradeFilters.tsx`, `TradeRow.tsx`
+     - `components/strategies/StrategyTable.tsx`, `StrategyBarChart.tsx`, `StrategyWinRate.tsx`
+     - `components/calendar/PnlCalendar.tsx`
+   - **MISSING:** These directories and files do not exist. All component logic is inlined directly into the page files (`app/trades/page.tsx`, `app/strategies/page.tsx`, `app/calendar/page.tsx`)
+   - Where: `components/trades/`, `components/strategies/`, `components/calendar/`
+   - Priority: Nice-to-have (functionality is identical; this is a code organization preference)
+
+7. **`components/layout/Sidebar.tsx` and `MobileNav.tsx` — Merged into single file**
+   - Plan specifies separate `Sidebar.tsx` and `MobileNav.tsx`
+   - **Actual:** Both are combined into `components/layout/navigation.tsx` which renders both the desktop sidebar and mobile bottom nav
+   - This is actually a better implementation (single source of truth for nav links)
+   - Where: N/A (already handled)
+   - Priority: N/A (improvement over spec)
+
+8. **Settings page (`/settings`) — Not built**
+   - Plan Section 5 specifies `app/settings/page.tsx` for "Sync status, bot config (Phase 2)"
+   - **MISSING:** The directory and page do not exist
+   - Where: `app/settings/page.tsx`
+   - Description: Show sync status for each bot (last synced time, file count), bot configuration display
+   - Priority: Nice-to-have (deferred to Phase 2 per plan)
+
+9. **Sync status indicator** -- COMPLETE
+   - Plan Section 8.6 and Section 9 specify: "Sync status indicator (last synced time in footer/settings)"
+   - **COMPLETE:** `components/layout/sync-status.tsx` created, showing "Synced X min ago" at the bottom of the desktop sidebar. Color-coded dot (green < 30min, amber < 2hr, red > 2hr). Falls back to "No sync data" when no sync state exists. Implemented 2026-04-14 as part of Phase C.
+   - Where: `components/layout/sync-status.tsx`, integrated into `components/layout/navigation.tsx`
+
+10. **`app/favicon.ico` — Using default Next.js SVGs instead**
+    - Plan Section 5 mentions `public/favicon.ico`
+    - **MISSING:** No `favicon.ico` in `public/`. The `app/` directory has a `favicon.ico` (25KB, the default Next.js one). The `public/` directory has default SVGs only.
+    - Wait: `app/favicon.ico` DOES exist (25KB) — this is fine for Next.js 15 which serves favicon from `app/`.
+    - Priority: N/A (working correctly)
+
+11. **Trade pagination — client-side, not cursor-based**
+    - Plan Section 4 specifies cursor-based pagination via `cursor: v.optional(v.string())` arg on `trades.list`
+    - **Actual:** The `trades.list` query fetches up to 500 trades at once, and pagination is done client-side (slicing in `useMemo`). No cursor parameter exists.
+    - Where: `convex/trades.ts` and `app/trades/page.tsx`
+    - Description: Implement true cursor-based pagination for trade queries to handle large datasets efficiently
+    - Priority: Nice-to-have (works fine with current data volume; will matter at scale)
+
+12. **Trade symbol search filter + date range** -- COMPLETE
+    - Plan Section 8.2 specifies "Filters: bot, strategy, symbol, date range"
+    - **COMPLETE:** Symbol search input with search icon added to Trades page filter bar. Date range picker (preset pills + custom dates) also added. Symbol search uses existing `trades.list` query `symbol` arg with case-insensitive substring matching. Implemented 2026-04-14 as part of Phase B.
+    - Where: `app/trades/page.tsx`
+
+13. **`convex.json` — Not present**
+    - Plan Section 5 mentions `convex.json` as "Convex project config"
+    - **Actual:** Not present. Convex config is in `.env.local` which is standard for Convex v1.x+
+    - Priority: N/A (not needed with current Convex setup)
+
+### Nice-to-have (cosmetic / organizational)
+
+14. **`lib/constants.ts` color palette — Differs from spec**
+    - Plan Section 6 defines a `COLORS` object with `bg.primary`, `bg.card`, `text.primary`, etc.
+    - **Actual:** `lib/constants.ts` has `BOT_COLORS`, `STRATEGY_COLORS`, `BOT_LABELS`, `STRATEGY_META` — a different but functional structure. The background/text colors are handled via CSS variables in `globals.css` instead.
+    - Priority: N/A (better implementation via CSS custom properties)
+
+15. **`tailwind.config.ts` — Not present (Tailwind v4)**
+    - Plan Section 5 lists `tailwind.config.ts`
+    - **Actual:** Project uses Tailwind CSS v4 which configures via CSS (`globals.css`) and `postcss.config.mjs`. No `tailwind.config.ts` needed.
+    - Priority: N/A (correct for Tailwind v4)
+
+16. **`fillStatus` field — Optional vs required**
+    - Plan Section 2 defines `fillStatus: v.string()` (required)
+    - **Actual:** `fillStatus: v.optional(v.string())` — made optional because some trade logs lack this field
+    - Priority: N/A (pragmatic deviation)
+
+### Summary Table
+
+| Category | Count | Details |
+|----------|-------|---------|
+| Fully complete | 47 items | See COMPLETE section in audit. Items 3, 4, 5, 9, 12 completed 2026-04-14 (Phases A-C). |
+| Missing (Phase 2 deferred) | 3 items | notes table (#1), alerts table (#2), settings page (#8) |
+| Missing (MVP spec) | 0 items | All MVP items now complete (date range, symbol filter, sync status, types) |
+| Structural deviation | 2 items | inlined components (#6), client-side pagination (#11) |
+| N/A (better than spec) | 4 items | Tailwind v4 CSS config, merged nav, optional fillStatus, CSS variables |
+
+---
+
+## 18. Outstanding Items Implementation Plan
+
+**Created:** 2026-04-14
+**Phases A-C Completed:** 2026-04-14 -- Date range filtering, symbol search, sync status, types, page headers all implemented and verified.
+**Scope:** 10 actionable items from the Outstanding Items audit (items 1-6, 8-9, 11-12; excluding N/A items 7, 10, 13-16)
+**Approach:** Incremental phases, each independently deployable, matching existing code patterns exactly
+
+### Architecture Observations (from codebase research)
+
+Before detailing the plan, here are the key patterns this implementation must follow:
+
+1. **State management:** All filter state is `useState` inside page components. No global state, no context providers, no URL params. The `bot` filter is local per page.
+2. **Convex query pattern:** `useQuery(api.module.function, { ...args })` with `"skip"` sentinel for conditional queries. All queries already accept `startDate`/`endDate` optional args.
+3. **Component prop pattern:** Dashboard components accept `{ bot?: string }` — when undefined, they show combined data.
+4. **Layout structure:** `app/layout.tsx` renders `<Navigation />` sidebar + `<main>` content area. No header bar exists between sidebar and content.
+5. **UI library:** shadcn/ui v4 components in `components/ui/`. Available: `button`, `card`, `table`, `select`, `badge`, `skeleton`. Missing: `input`, `popover`, `calendar` (need to add for date picker).
+6. **Styling:** Dark theme via CSS custom properties in `globals.css`. Tailwind v4 (CSS-based config). Colors in `lib/constants.ts`. Consistent `p-4 md:p-6 space-y-4 max-w-7xl mx-auto` page wrapper pattern.
+7. **Filter UX patterns:** Overview/Journal/Suggestions use `BotFilter` pill buttons. Trades/Incidents use `Select` dropdowns. Date range picker would be a new pattern.
+
+### Phase Overview
+
+| Phase | Name | Items Covered | Est. Time | Priority |
+|-------|------|---------------|-----------|----------|
+| A | Foundation: Types + Shared Hooks | #3 (types.ts), #4 (useDateRange) | 1.5 hours | High |
+| B | Filtering & UX: Date Range + Symbol + Header | #5 (header), #4 (useBotFilter), #12 (symbol filter) | 3 hours | High |
+| C | Sync Status Indicator | #9 (sync status) | 0.5 hours | Medium |
+| D | Phase 2 Features: Notes + Alerts + Settings | #1, #2, #8 | 4 hours | Low |
+| E | Code Organization (Optional) | #6 (component extraction) | 2 hours | Low |
+| F | Server-Side Pagination (Optional) | #11 (cursor pagination) | 1.5 hours | Low |
+
+**Total estimated time: ~12.5 hours** (Phases A-C are the practical priority: ~5 hours)
+
+---
+
+### Phase A: Foundation — Types + Shared Hooks (1.5 hours)
+
+**Goal:** Create `lib/types.ts` and `lib/hooks/useDateRange.ts` as building blocks for Phases B-D.
+
+#### A1. Create `lib/types.ts` (Item #3)
+
+**Complexity:** Simple
+**Prerequisites:** None
+**File:** `lib/types.ts` (new)
+
+This file re-exports existing types from `constants.ts` and adds types inferred from Convex returns. It does NOT replace Convex-inferred types — it provides named aliases for use in components.
+
+```typescript
+// lib/types.ts
+
+// Re-export from constants
+export type { Bot, Strategy, StrategyCategory, StrategyMeta } from "./constants";
+
+// Action types
+export type Action = "BUY" | "SELL";
+
+// Trade shape (matches convex/schema.ts trades table)
+export interface Trade {
+  _id: string;
+  _creationTime: number;
+  action: string;
+  symbol: string;
+  qty: number;
+  price: number;
+  reason: string;
+  strategy: string;
+  fillStatus?: string;
+  timestamp: string;
+  bot: string;
+  date: string;
+  pnl?: number;
+  tradeKey: string;
+}
+
+// Daily snapshot shape
+export interface DailySnapshot {
+  _id: string;
+  bot: string;
+  date: string;
+  equity: number;
+  dayPnl: number;
+  tradeCount: number;
+  winCount: number;
+  lossCount: number;
+  openPositions?: number;
+}
+
+// Strategy stats (returned by stats.getStrategyStats)
+export interface StrategyStats {
+  strategy: string;
+  bot: string;
+  totalTrades: number;
+  winCount: number;
+  lossCount: number;
+  winRate: number;
+  avgWin: number;
+  avgLoss: number;
+  profitFactor: number;
+  totalPnl: number;
+}
+
+// Key metrics (returned by stats.getKeyMetrics)
+export interface KeyMetrics {
+  totalEquity: number;
+  totalPnl: number;
+  bestDay: { date: string; pnl: number } | null;
+  worstDay: { date: string; pnl: number } | null;
+  maxDrawdown: number;
+  maxDrawdownDollar: number;
+  currentStreak: { type: "win" | "loss"; days: number };
+  sharpeRatio: number | null;
+  totalTrades: number;
+  overallWinRate: number;
+}
+
+// Date range for global filter
+export interface DateRange {
+  start: string;  // YYYY-MM-DD
+  end: string;    // YYYY-MM-DD
+}
+
+export type DateRangePreset = "7d" | "30d" | "90d" | "ytd" | "all";
+```
+
+**Testing:** TypeScript compilation check. No runtime behavior change.
+
+#### A2. Create `lib/hooks/useDateRange.ts` (Item #4, partial)
+
+**Complexity:** Medium
+**Prerequisites:** A1
+**File:** `lib/hooks/useDateRange.ts` (new)
+
+A hook that manages date range state with preset support. Uses `useState` internally (matching existing patterns — no global state). Returns `{ dateRange, setDateRange, preset, setPreset, startDate, endDate }` where `startDate`/`endDate` are the string values to pass to Convex queries.
+
+```typescript
+// lib/hooks/useDateRange.ts
+"use client";
+
+import { useState, useMemo } from "react";
+import { subDays, startOfYear, format } from "date-fns";
+import type { DateRange, DateRangePreset } from "@/lib/types";
+
+function getPresetRange(preset: DateRangePreset): DateRange | null {
+  if (preset === "all") return null;
+  const today = new Date();
+  const end = format(today, "yyyy-MM-dd");
+  let start: string;
+  switch (preset) {
+    case "7d":  start = format(subDays(today, 7), "yyyy-MM-dd"); break;
+    case "30d": start = format(subDays(today, 30), "yyyy-MM-dd"); break;
+    case "90d": start = format(subDays(today, 90), "yyyy-MM-dd"); break;
+    case "ytd": start = format(startOfYear(today), "yyyy-MM-dd"); break;
+  }
+  return { start, end };
+}
+
+export function useDateRange(defaultPreset: DateRangePreset = "all") {
+  const [preset, setPreset] = useState<DateRangePreset>(defaultPreset);
+  const [customRange, setCustomRange] = useState<DateRange | null>(null);
+
+  const dateRange = useMemo(() => {
+    if (customRange) return customRange;
+    return getPresetRange(preset);
+  }, [preset, customRange]);
+
+  function handlePreset(p: DateRangePreset) {
+    setPreset(p);
+    setCustomRange(null);
+  }
+
+  function handleCustomRange(range: DateRange) {
+    setCustomRange(range);
+    setPreset("all"); // deselect preset pills
+  }
+
+  return {
+    dateRange,
+    preset: customRange ? null : preset,
+    setPreset: handlePreset,
+    setCustomRange: handleCustomRange,
+    // Convenience for Convex query args
+    startDate: dateRange?.start,
+    endDate: dateRange?.end,
+  };
+}
+```
+
+**Testing:** Import hook in a test page, verify preset calculations return correct date strings.
+
+---
+
+### Phase B: Filtering & UX — Date Range Picker + Symbol Filter + Header (3 hours)
+
+**Goal:** Add date range selector to the main layout area, symbol search to trades page, and optionally refactor bot filter.
+
+#### B1. Install shadcn/ui popover + calendar components
+
+**Complexity:** Simple
+**Prerequisites:** None (can run in parallel with Phase A)
+
+```bash
+npx shadcn@latest add popover calendar input
+```
+
+This gives us `components/ui/popover.tsx`, `components/ui/calendar.tsx`, and `components/ui/input.tsx`. The calendar component uses `react-day-picker` internally.
+
+**Decision needed:** The project uses shadcn v4 with `@base-ui/react`. Need to verify that `npx shadcn@latest add calendar` works with the current setup, or if a simpler date-input approach (two `<input type="date">` fields) would be more practical. The simpler approach avoids adding `react-day-picker` as a dependency.
+
+**Recommended approach:** Start with the simple native date inputs (`<input type="date" />`), styled to match the dark theme. This avoids adding 2 new dependencies (`react-day-picker`, `@radix-ui/react-popover`) and matches the lean dependency philosophy. Can upgrade to a calendar popover later if desired.
+
+#### B2. Create `components/layout/date-range-picker.tsx` (Items #4, #5)
+
+**Complexity:** Medium
+**Prerequisites:** A2, B1
+**File:** `components/layout/date-range-picker.tsx` (new)
+
+A compact date range picker component with preset pills + optional custom date inputs. This component is self-contained and receives its state from the parent (via `useDateRange` hook).
+
+```typescript
+// components/layout/date-range-picker.tsx
+"use client";
+
+import { cn } from "@/lib/utils";
+import type { DateRange, DateRangePreset } from "@/lib/types";
+
+const PRESETS: { key: DateRangePreset; label: string }[] = [
+  { key: "7d", label: "7D" },
+  { key: "30d", label: "30D" },
+  { key: "90d", label: "90D" },
+  { key: "ytd", label: "YTD" },
+  { key: "all", label: "All" },
+];
+
+interface DateRangePickerProps {
+  preset: DateRangePreset | null;
+  dateRange: DateRange | null;
+  onPresetChange: (preset: DateRangePreset) => void;
+  onCustomRangeChange: (range: DateRange) => void;
+}
+
+export function DateRangePicker({
+  preset,
+  dateRange,
+  onPresetChange,
+  onCustomRangeChange,
+}: DateRangePickerProps) {
+  return (
+    <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex gap-1">
+        {PRESETS.map((p) => (
+          <button
+            key={p.key}
+            onClick={() => onPresetChange(p.key)}
+            className={cn(
+              "px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
+              preset === p.key
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground bg-secondary/50 hover:bg-secondary"
+            )}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      {/* Custom date inputs — hidden on mobile for space */}
+      <div className="hidden sm:flex items-center gap-1.5 text-xs">
+        <input
+          type="date"
+          value={dateRange?.start ?? ""}
+          onChange={(e) => {
+            if (e.target.value && dateRange?.end) {
+              onCustomRangeChange({ start: e.target.value, end: dateRange.end });
+            }
+          }}
+          className="bg-secondary/50 border border-border rounded-md px-2 py-1 text-xs text-foreground"
+        />
+        <span className="text-muted-foreground">to</span>
+        <input
+          type="date"
+          value={dateRange?.end ?? ""}
+          onChange={(e) => {
+            if (e.target.value && dateRange?.start) {
+              onCustomRangeChange({ start: dateRange.start, end: e.target.value });
+            }
+          }}
+          className="bg-secondary/50 border border-border rounded-md px-2 py-1 text-xs text-foreground"
+        />
+      </div>
+    </div>
+  );
+}
+```
+
+#### B3. Create `components/layout/page-header.tsx` (Item #5)
+
+**Complexity:** Medium
+**Prerequisites:** B2
+**File:** `components/layout/page-header.tsx` (new)
+
+**Design Decision:** Rather than adding a fixed header bar between the sidebar and content (which would require restructuring `layout.tsx`), the better approach is a **reusable page header component** that each page can use at the top of its content area. This matches the current pattern where each page controls its own filters and keeps the layout simple.
+
+This component replaces the ad-hoc `<div className="flex items-center justify-between ...">` headers currently in each page.
+
+```typescript
+// components/layout/page-header.tsx
+"use client";
+
+import { ReactNode } from "react";
+
+interface PageHeaderProps {
+  title: string;
+  icon?: ReactNode;
+  actions?: ReactNode;       // Right side (export button, etc.)
+  filters?: ReactNode;       // Below title row (date picker, bot filter, etc.)
+}
+
+export function PageHeader({ title, icon, actions, filters }: PageHeaderProps) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-2">
+          {icon}
+          <h2 className="text-lg font-semibold">{title}</h2>
+        </div>
+        {actions}
+      </div>
+      {filters && <div className="flex flex-wrap items-center gap-3">{filters}</div>}
+    </div>
+  );
+}
+```
+
+#### B4. Integrate date range into Overview page (Item #5)
+
+**Complexity:** Simple
+**Prerequisites:** A2, B2, B3
+**File:** `app/page.tsx` (modify)
+
+Changes:
+- Import `useDateRange` hook
+- Import `DateRangePicker` and `PageHeader`
+- Pass `startDate`/`endDate` to child components
+- Child components already accept these args in their Convex queries (`snapshots.getEquityCurve`, `snapshots.getDailyPnl` accept `startDate`/`endDate`), but the overview `MetricsCards` component calls `stats.getKeyMetrics` which does NOT have date range args. Need to either:
+  - (a) Add `startDate`/`endDate` to `stats.getKeyMetrics` query, or
+  - (b) Only apply date range to charts, not metrics cards
+
+**Recommended:** Option (a) — add date range filtering to `stats.getKeyMetrics`.
+
+Changes to `app/page.tsx`:
+```typescript
+export default function DashboardPage() {
+  const [bot, setBot] = useState("all");
+  const { startDate, endDate, preset, setPreset, dateRange, setCustomRange } = useDateRange();
+
+  return (
+    <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
+      <PageHeader
+        title="Overview"
+        filters={
+          <>
+            <BotFilter value={bot} onChange={setBot} />
+            <DateRangePicker
+              preset={preset}
+              dateRange={dateRange}
+              onPresetChange={setPreset}
+              onCustomRangeChange={setCustomRange}
+            />
+          </>
+        }
+      />
+      <MetricsCards bot={bot === "all" ? undefined : bot} startDate={startDate} endDate={endDate} />
+      {/* ... charts get startDate/endDate too ... */}
+    </div>
+  );
+}
+```
+
+Changes to dashboard components (`MetricsCards`, `EquityCurve`, `DailyPnlChart`, `RecentTrades`):
+- Add `startDate?: string` and `endDate?: string` to their props
+- Pass through to their Convex query calls
+
+Changes to `convex/stats.ts` `getKeyMetrics`:
+- Add `startDate` and `endDate` optional args (same pattern as `getStrategyStats`)
+- Filter snapshots/aggregates by date range before computing metrics
+
+#### B5. Integrate date range into Trades page
+
+**Complexity:** Simple
+**Prerequisites:** A2, B2
+**File:** `app/trades/page.tsx` (modify)
+
+The `trades.list` Convex query already accepts `startDate` and `endDate` args. Just need to:
+- Add `useDateRange` hook
+- Add `DateRangePicker` to the filters section
+- Pass `startDate`/`endDate` to the query
+
+#### B6. Add symbol search filter to Trades page (Item #12)
+
+**Complexity:** Simple
+**Prerequisites:** B1 (need `input.tsx` component, or use plain `<input>`)
+**File:** `app/trades/page.tsx` (modify)
+
+The `trades.list` Convex query already accepts a `symbol` arg with case-insensitive substring matching. Just need to add an input field to the filter bar.
+
+```typescript
+// In the filters section of app/trades/page.tsx
+const [symbol, setSymbol] = useState("");
+
+// In the query call
+const trades = useQuery(api.trades.list, {
+  bot: bot === "all" ? undefined : bot,
+  strategy: strategy === "all" ? undefined : strategy,
+  symbol: symbol.trim() || undefined,
+  startDate,
+  endDate,
+  limit: 500,
+});
+
+// In the filter JSX (after the Select dropdowns)
+<input
+  type="text"
+  placeholder="Search symbol..."
+  value={symbol}
+  onChange={(e) => { setSymbol(e.target.value); setPage(0); }}
+  className="bg-secondary/50 border border-border rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground w-36 focus:outline-none focus:ring-1 focus:ring-primary"
+/>
+```
+
+#### B7. Integrate date range into other pages
+
+**Complexity:** Simple
+**Prerequisites:** A2, B2
+**Files:** `app/strategies/page.tsx`, `app/journal/page.tsx` (modify)
+
+Both pages' Convex queries already accept `startDate`/`endDate`. Add the `useDateRange` hook and `DateRangePicker` to each.
+
+For `app/calendar/page.tsx` — the calendar already has its own month-based navigation, so a global date range picker would be redundant here. Skip this page.
+
+For `app/incidents/page.tsx` and `app/suggestions/page.tsx` — these pages have their own filter patterns and don't have date range args in their queries. Could optionally add date range filtering later, but it is lower priority.
+
+**Testing for Phase B:**
+- Verify date range presets correctly filter data on Overview, Trades, Strategies, Journal
+- Verify custom date range inputs work
+- Verify symbol search on Trades page filters correctly
+- Verify mobile responsiveness (date range pills should wrap, custom inputs hidden on small screens)
+- Verify "All" preset shows all data (no date filtering)
+
+---
+
+### Phase C: Sync Status Indicator (0.5 hours)
+
+**Goal:** Show last sync time for each bot somewhere in the dashboard UI.
+
+#### C1. Create `components/layout/sync-status.tsx` (Item #9)
+
+**Complexity:** Simple
+**Prerequisites:** None
+**File:** `components/layout/sync-status.tsx` (new)
+
+The `syncState.getStatus` query already exists and returns an array of `{ bot, lastSyncedFile, lastSyncedTimestamp, lastSyncAt }` objects. Just need a component to consume it.
+
+**Placement decision:** Add it to the bottom of the desktop sidebar (inside `navigation.tsx`), showing a compact "Last synced: X min ago" indicator. On mobile, it would be accessible from a future settings page.
+
+```typescript
+// components/layout/sync-status.tsx
+"use client";
+
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
+import { formatDistanceToNow } from "date-fns";
+
+export function SyncStatus() {
+  const syncState = useQuery(api.syncState.getStatus, {});
+
+  if (!syncState || syncState.length === 0) return null;
+
+  // Find the most recent sync across all bots
+  const latest = syncState.reduce((a, b) =>
+    a.lastSyncAt > b.lastSyncAt ? a : b
+  );
+
+  const timeAgo = formatDistanceToNow(new Date(latest.lastSyncAt), { addSuffix: true });
+
+  return (
+    <div className="px-4 py-3 border-t border-border">
+      <div className="flex items-center gap-2">
+        <div className="size-1.5 rounded-full bg-green-400 animate-pulse" />
+        <p className="text-[10px] text-muted-foreground">
+          Synced {timeAgo}
+        </p>
+      </div>
+    </div>
+  );
+}
+```
+
+#### C2. Add SyncStatus to sidebar (Item #9)
+
+**Complexity:** Simple
+**Prerequisites:** C1
+**File:** `components/layout/navigation.tsx` (modify)
+
+Add `<SyncStatus />` at the bottom of the desktop sidebar, after the `<nav>` element:
+
+```typescript
+// In navigation.tsx, inside the <aside> element
+<aside className="hidden md:flex md:w-56 md:flex-col border-r border-border bg-sidebar">
+  {/* ... existing content ... */}
+  <nav className="flex-1 px-2 space-y-0.5">
+    {/* ... nav links ... */}
+  </nav>
+  <SyncStatus />  {/* <-- Add here */}
+</aside>
+```
+
+**Testing:** Verify the sync indicator shows at the bottom of the sidebar. Verify the time format is correct ("2 minutes ago", "1 hour ago", etc.). Verify it does not render when no sync data exists.
+
+---
+
+### Phase D: Phase 2 Features — Notes, Alerts, Settings (4 hours)
+
+**Goal:** Build the deferred Phase 2 features: notes table, alerts table, and settings page.
+
+**Important:** These are marked as "Phase 2 deferred" in the original plan and are lower priority than Phases A-C. They should only be built after the higher priority items are complete and tested.
+
+#### D1. Add notes and alerts tables to schema (Items #1, #2)
+
+**Complexity:** Simple
+**Prerequisites:** None
+**File:** `convex/schema.ts` (modify)
+
+Add to the schema (matching the original BUILD_PLAN Section 2 spec):
+
+```typescript
+// Add after botSuggestions table definition
+
+// ── Phase 2: Notes & Alerts ──
+
+// Trading notes and learnings log
+notes: defineTable({
+  date: v.string(),           // YYYY-MM-DD
+  bot: v.optional(v.string()), // optional — some notes are general
+  strategy: v.optional(v.string()),
+  title: v.string(),
+  content: v.string(),         // markdown content
+  tags: v.optional(v.array(v.string())),
+  createdAt: v.string(),       // ISO timestamp
+  updatedAt: v.optional(v.string()),
+})
+  .index("by_date", ["date"])
+  .index("by_bot", ["bot"]),
+
+// Blocked trades / system alerts
+alerts: defineTable({
+  bot: v.string(),
+  date: v.string(),
+  type: v.string(),            // "blocked_trade" | "risk_limit" | "system_error" | "margin_call"
+  severity: v.string(),        // "info" | "warning" | "critical"
+  title: v.string(),
+  detail: v.string(),
+  symbol: v.optional(v.string()),
+  resolved: v.boolean(),
+  resolvedAt: v.optional(v.string()),
+  createdAt: v.string(),
+})
+  .index("by_date", ["date"])
+  .index("by_bot", ["bot"])
+  .index("by_resolved", ["resolved"]),
+```
+
+#### D2. Create `convex/notes.ts` (Item #1)
+
+**Complexity:** Simple
+**Prerequisites:** D1
+**File:** `convex/notes.ts` (new)
+
+Following the exact pattern from `convex/botJournals.ts`:
+
+```typescript
+// convex/notes.ts
+import { v } from "convex/values";
+import { query, mutation } from "./_generated/server";
+
+export const list = query({
+  args: {
+    bot: v.optional(v.string()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 50;
+    let notes;
+    if (args.bot && args.bot !== "all") {
+      notes = await ctx.db.query("notes")
+        .withIndex("by_bot", (q) => q.eq("bot", args.bot!))
+        .collect();
+    } else {
+      notes = await ctx.db.query("notes").collect();
+    }
+    notes.sort((a, b) => b.date.localeCompare(a.date));
+    return notes.slice(0, limit);
+  },
+});
+
+export const create = mutation({
+  args: {
+    date: v.string(),
+    bot: v.optional(v.string()),
+    strategy: v.optional(v.string()),
+    title: v.string(),
+    content: v.string(),
+    tags: v.optional(v.array(v.string())),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("notes", {
+      ...args,
+      createdAt: new Date().toISOString(),
+    });
+  },
+});
+
+export const update = mutation({
+  args: {
+    id: v.id("notes"),
+    title: v.optional(v.string()),
+    content: v.optional(v.string()),
+    tags: v.optional(v.array(v.string())),
+  },
+  handler: async (ctx, args) => {
+    const { id, ...fields } = args;
+    await ctx.db.patch(id, {
+      ...fields,
+      updatedAt: new Date().toISOString(),
+    });
+  },
+});
+
+export const remove = mutation({
+  args: { id: v.id("notes") },
+  handler: async (ctx, args) => {
+    await ctx.db.delete(args.id);
+  },
+});
+```
+
+#### D3. Create `convex/alerts.ts` (Item #2)
+
+**Complexity:** Simple
+**Prerequisites:** D1
+**File:** `convex/alerts.ts` (new)
+
+Same pattern as notes:
+
+```typescript
+// convex/alerts.ts
+import { v } from "convex/values";
+import { query, mutation } from "./_generated/server";
+
+export const list = query({
+  args: {
+    bot: v.optional(v.string()),
+    resolved: v.optional(v.boolean()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 100;
+    let alerts;
+    if (args.bot && args.bot !== "all") {
+      alerts = await ctx.db.query("alerts")
+        .withIndex("by_bot", (q) => q.eq("bot", args.bot!))
+        .collect();
+    } else {
+      alerts = await ctx.db.query("alerts").collect();
+    }
+    if (args.resolved !== undefined) {
+      alerts = alerts.filter((a) => a.resolved === args.resolved);
+    }
+    alerts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return alerts.slice(0, limit);
+  },
+});
+
+export const create = mutation({
+  args: {
+    bot: v.string(),
+    date: v.string(),
+    type: v.string(),
+    severity: v.string(),
+    title: v.string(),
+    detail: v.string(),
+    symbol: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("alerts", {
+      ...args,
+      resolved: false,
+      createdAt: new Date().toISOString(),
+    });
+  },
+});
+
+export const resolve = mutation({
+  args: { id: v.id("alerts") },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.id, {
+      resolved: true,
+      resolvedAt: new Date().toISOString(),
+    });
+  },
+});
+```
+
+#### D4. Create `app/notes/page.tsx` (Item #1)
+
+**Complexity:** Medium
+**Prerequisites:** D2
+**File:** `app/notes/page.tsx` (new)
+
+A notes page following the Journal page pattern (expandable cards, bot filter). Includes a form to add new notes.
+
+Key features:
+- List of notes sorted by date descending
+- Bot filter pill buttons
+- "Add Note" form (title, content textarea, optional bot/strategy/tags)
+- Expand/collapse to see full content
+- Edit and delete actions
+
+#### D5. Create `app/alerts/page.tsx` (Item #2)
+
+**Complexity:** Medium
+**Prerequisites:** D3
+**File:** `app/alerts/page.tsx` (new)
+
+An alerts page following the Incidents page pattern (table with filters). Shows blocked trades and system alerts.
+
+Key features:
+- Summary cards (total, unresolved, by severity)
+- Bot filter + severity filter + resolved/unresolved toggle
+- Table with bot, date, type, severity, title, symbol columns
+- "Resolve" button for unresolved alerts
+- Mobile card layout
+
+#### D6. Create `app/settings/page.tsx` (Item #8)
+
+**Complexity:** Medium
+**Prerequisites:** C1 (sync status component)
+**File:** `app/settings/page.tsx` (new)
+
+A settings page showing sync status for each bot and system configuration.
+
+Key features:
+- Per-bot sync status cards (last synced file, timestamp, time ago)
+- Bot configuration display (read-only — strategies per bot, from constants)
+- System info (Convex deployment URL, dashboard version)
+- Link to Convex dashboard for data management
+
+#### D7. Add Notes, Alerts, Settings to navigation
+
+**Complexity:** Simple
+**Prerequisites:** D4, D5, D6
+**File:** `components/layout/navigation.tsx` (modify)
+
+Add new nav links:
+```typescript
+const links = [
+  // ... existing links ...
+  { href: "/notes", label: "Notes", icon: StickyNote },
+  { href: "/alerts", label: "Alerts", icon: Bell },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+```
+
+**Note:** Adding 3 more items to the mobile bottom nav would make it crowded (currently 7 items). Consider grouping Notes/Alerts under a "More" menu on mobile, or using a scrollable bottom nav.
+
+**Testing for Phase D:**
+- Deploy schema changes to Convex dev (`npx convex dev`)
+- Verify notes CRUD: create, list, update, delete
+- Verify alerts CRUD: create, list, resolve
+- Verify settings page shows accurate sync data
+- Verify new nav items appear in sidebar and mobile nav
+
+---
+
+### Phase E: Code Organization — Component Extraction (2 hours, Optional)
+
+**Goal:** Extract inline page code into separate component files for maintainability.
+
+**Important:** This phase provides zero user-facing value. It is purely a code organization improvement. Only do this if the pages become unwieldy or if multiple developers need to work on the same page simultaneously. The current single-file-per-page approach is perfectly fine for a personal dashboard.
+
+#### E1. Extract trade table components (Item #6)
+
+**Files to create:**
+- `components/trades/trade-table.tsx` — Desktop table + mobile cards (extracted from `app/trades/page.tsx` lines 142-271)
+- `components/trades/trade-filters.tsx` — Bot/strategy/symbol/date-range filters (extracted from lines 101-130 + new filters)
+- `components/trades/trade-row.tsx` — Single desktop table row
+
+**Approach:** Move JSX + related logic into components. Page file becomes a thin wrapper:
+```typescript
+export default function TradesPage() {
+  // State hooks...
+  return (
+    <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
+      <PageHeader title="Trade History" actions={<ExportButton />} />
+      <TradeFilters bot={bot} strategy={strategy} symbol={symbol} ... />
+      <TradeTable trades={paginatedTrades} />
+      <Pagination page={page} totalPages={totalPages} ... />
+    </div>
+  );
+}
+```
+
+#### E2. Extract strategy components (Item #6)
+
+**Files to create:**
+- `components/strategies/strategy-table.tsx` — Strategy stats table per category
+- `components/strategies/strategy-chart.tsx` — P&L and win rate bar charts
+
+#### E3. Extract calendar component (Item #6)
+
+**Files to create:**
+- `components/calendar/pnl-calendar.tsx` — Calendar grid + color logic
+
+---
+
+### Phase F: Server-Side Pagination (1.5 hours, Optional)
+
+**Goal:** Replace client-side pagination with cursor-based Convex pagination.
+
+**Important:** The current approach (fetch 500, slice client-side) works fine for the current data volume (~150-500 trades). Server-side pagination only matters when trade count exceeds ~5,000. This is a scalability improvement, not a functional change.
+
+#### F1. Add cursor-based pagination to `trades.list` (Item #11)
+
+**File:** `convex/trades.ts` (modify)
+
+Replace the current `collect()` + `slice()` with Convex's `.paginate()` method:
+
+```typescript
+export const listPaginated = query({
+  args: {
+    bot: v.optional(v.string()),
+    strategy: v.optional(v.string()),
+    symbol: v.optional(v.string()),
+    startDate: v.optional(v.string()),
+    endDate: v.optional(v.string()),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    let q;
+    if (args.bot && args.bot !== "all") {
+      q = ctx.db.query("trades")
+        .withIndex("by_bot", (i) => i.eq("bot", args.bot!));
+    } else {
+      q = ctx.db.query("trades");
+    }
+    const results = await q.order("desc").paginate(args.paginationOpts);
+    // Client-side filter for strategy/symbol/dates
+    // (Convex paginate only works with the index, additional filters
+    //  must be applied post-fetch — this is a Convex limitation)
+    return {
+      ...results,
+      page: results.page.filter((t) => {
+        if (args.strategy && args.strategy !== "all" && t.strategy !== args.strategy) return false;
+        if (args.symbol && !t.symbol.toLowerCase().includes(args.symbol.toLowerCase())) return false;
+        if (args.startDate && t.date < args.startDate) return false;
+        if (args.endDate && t.date > args.endDate) return false;
+        return true;
+      }),
+    };
+  },
+});
+```
+
+#### F2. Update trades page to use `usePaginatedQuery`
+
+**File:** `app/trades/page.tsx` (modify)
+
+Replace `useQuery` with Convex's `usePaginatedQuery` hook:
+
+```typescript
+import { usePaginatedQuery } from "convex/react";
+
+const { results, status, loadMore } = usePaginatedQuery(
+  api.trades.listPaginated,
+  { bot: bot === "all" ? undefined : bot, strategy, symbol },
+  { initialNumItems: 50 }
+);
+```
+
+**Note:** Cursor-based pagination with post-fetch filtering can result in pages with fewer items than expected when many items are filtered out. For now, this is acceptable. A more robust solution would require compound indexes or a different query architecture.
+
+---
+
+### Dependency Graph
+
+```
+Phase A ──→ Phase B (A2 required for B2-B7)
+             ↓
+Phase C (independent — can be done in parallel with B)
+             ↓
+Phase D (independent — can be done after A+B or in parallel)
+             ↓
+Phase E (depends on B being complete, since extracted components need final props)
+             ↓
+Phase F (independent — can be done anytime)
+```
+
+### Recommended Implementation Order
+
+1. **Phase A** (1.5h) — Foundation. Must be done first as B depends on it.
+2. **Phase B** (3h) — Highest user-facing value. Date range filtering is the #1 missing feature.
+3. **Phase C** (0.5h) — Quick win, low risk, independent.
+4. **Phase D** (4h) — Phase 2 features. Only if time allows.
+5. **Phase E** (2h) — Optional. Only if pages get too large.
+6. **Phase F** (1.5h) — Optional. Only when data volume justifies it.
+
+### Files Created (Summary)
+
+| File | Phase | Type |
+|------|-------|------|
+| `lib/types.ts` | A | New |
+| `lib/hooks/useDateRange.ts` | A | New |
+| `components/layout/date-range-picker.tsx` | B | New |
+| `components/layout/page-header.tsx` | B | New |
+| `components/layout/sync-status.tsx` | C | New |
+| `convex/notes.ts` | D | New |
+| `convex/alerts.ts` | D | New |
+| `app/notes/page.tsx` | D | New |
+| `app/alerts/page.tsx` | D | New |
+| `app/settings/page.tsx` | D | New |
+
+### Files Modified (Summary)
+
+| File | Phase | Changes |
+|------|-------|---------|
+| `app/page.tsx` | B | Add date range hook + picker to overview |
+| `app/trades/page.tsx` | B | Add date range + symbol search filter |
+| `app/strategies/page.tsx` | B | Add date range hook + picker |
+| `app/journal/page.tsx` | B | Add date range hook + picker |
+| `convex/schema.ts` | D | Add notes + alerts tables |
+| `convex/stats.ts` | B | Add startDate/endDate to getKeyMetrics |
+| `components/layout/navigation.tsx` | C, D | Add SyncStatus; add nav links for notes/alerts/settings |
+| `components/dashboard/metrics-cards.tsx` | B | Accept + pass startDate/endDate |
+| `components/dashboard/equity-curve.tsx` | B | Accept + pass startDate/endDate |
+| `components/dashboard/daily-pnl-chart.tsx` | B | Accept + pass startDate/endDate |
+| `components/dashboard/recent-trades.tsx` | B | Accept + pass startDate/endDate |
+
+### Decisions Needed Before Implementation
+
+1. **Date picker UI approach:** Native `<input type="date">` (simple, no deps) vs shadcn Calendar popover (richer UX, adds `react-day-picker` dep). **Recommendation: native inputs first.**
+
+2. **Mobile nav overflow:** Adding Notes, Alerts, Settings brings mobile bottom nav to 10 items. Options:
+   - (a) Scrollable bottom nav
+   - (b) "More" overflow menu with less-used items
+   - (c) Keep only top 5-6 items in mobile nav, rest accessible via sidebar toggle
+   **Recommendation: (b) — add a "More" icon that shows Notes/Alerts/Settings.**
+
+3. **Date range scope:** Should the date range be global (shared across all pages via URL params or context) or per-page (independent `useDateRange()` per page)?
+   **Recommendation: per-page.** This matches the existing bot filter pattern and avoids unnecessary re-renders. Users navigating between pages likely want independent filters.
+
+4. **getKeyMetrics date range:** The metrics cards on Overview currently show all-time stats. Adding date range filtering would change "Total P&L" to "Period P&L", "Best Day" to "Best Day in Period", etc. This changes the semantic meaning. Should we:
+   - (a) Apply date range to metrics cards (consistent but might confuse)
+   - (b) Only apply date range to charts, keep metrics all-time
+   **Recommendation: (a) — apply everywhere for consistency, but add a subtitle like "Last 30 days" to clarify.**
+
+### Total Estimated Implementation Time
+
+| Phase | Time | Cumulative |
+|-------|------|------------|
+| Phase A: Foundation | 1.5h | 1.5h |
+| Phase B: Filtering & UX | 3.0h | 4.5h |
+| Phase C: Sync Status | 0.5h | 5.0h |
+| Phase D: Phase 2 Features | 4.0h | 9.0h |
+| Phase E: Code Organization | 2.0h | 11.0h |
+| Phase F: Pagination | 1.5h | 12.5h |
+| **Phases A-C (recommended MVP)** | **5.0h** | — |

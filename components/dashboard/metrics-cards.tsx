@@ -16,9 +16,17 @@ import {
   BarChart3,
 } from "lucide-react";
 
-export function MetricsCards({ bot }: { bot?: string }) {
+interface MetricsCardsProps {
+  bot?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export function MetricsCards({ bot, startDate, endDate }: MetricsCardsProps) {
   const metrics = useQuery(api.stats.getKeyMetrics, {
     bot: bot || undefined,
+    startDate,
+    endDate,
   });
 
   if (!metrics) {
@@ -95,21 +103,34 @@ export function MetricsCards({ bot }: { bot?: string }) {
     },
   ];
 
+  const periodLabel = startDate && endDate
+    ? `${startDate} - ${endDate}`
+    : startDate
+      ? `From ${startDate}`
+      : endDate
+        ? `Through ${endDate}`
+        : null;
+
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      {cards.map((card) => (
-        <Card key={card.label} size="sm">
-          <CardContent className="pt-0">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-muted-foreground">{card.label}</p>
-              <card.icon className={`size-3.5 ${card.color}`} />
-            </div>
-            <p className={`text-lg font-semibold mt-1 ${card.color}`}>
-              {card.value}
-            </p>
-          </CardContent>
-        </Card>
-      ))}
+    <div className="space-y-1">
+      {periodLabel && (
+        <p className="text-[10px] text-muted-foreground">Showing: {periodLabel}</p>
+      )}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {cards.map((card) => (
+          <Card key={card.label} size="sm">
+            <CardContent className="pt-0">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-muted-foreground">{card.label}</p>
+                <card.icon className={`size-3.5 ${card.color}`} />
+              </div>
+              <p className={`text-lg font-semibold mt-1 ${card.color}`}>
+                {card.value}
+              </p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }

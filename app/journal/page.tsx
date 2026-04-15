@@ -17,13 +17,20 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { DateRangePicker } from "@/components/layout/date-range-picker";
+import { useDateRange } from "@/lib/hooks/useDateRange";
 
 export default function JournalPage() {
   const [bot, setBot] = useState("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const { startDate, endDate, preset, setPreset, dateRange, setCustomRange } =
+    useDateRange();
 
   const journals = useQuery(api.botJournals.list, {
     bot: bot === "all" ? undefined : bot,
+    startDate,
+    endDate,
     limit: 60,
   });
 
@@ -47,13 +54,21 @@ export default function JournalPage() {
 
   return (
     <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-2">
-          <BookOpen className="size-5 text-primary" />
-          <h2 className="text-lg font-semibold">Bot Journal</h2>
-        </div>
-        <BotFilter value={bot} onChange={setBot} />
-      </div>
+      <PageHeader
+        title="Bot Journal"
+        icon={<BookOpen className="size-5 text-primary" />}
+        filters={
+          <>
+            <BotFilter value={bot} onChange={setBot} />
+            <DateRangePicker
+              preset={preset}
+              dateRange={dateRange}
+              onPresetChange={setPreset}
+              onCustomRangeChange={setCustomRange}
+            />
+          </>
+        }
+      />
 
       {!journals ? (
         <div className="space-y-3">
@@ -65,7 +80,7 @@ export default function JournalPage() {
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-center h-[200px] text-muted-foreground text-sm">
-              No journal entries yet. Run the journal sync to import data.
+              No journal entries found for this period.
             </div>
           </CardContent>
         </Card>
