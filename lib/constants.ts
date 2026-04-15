@@ -16,7 +16,7 @@ export const BOT_COLORS: Record<string, string> = {
   scalping: "#f59e0b",
   swing: "#3b82f6",
   intraday: "#8b5cf6",
-  combined: "#e4e4ef",
+  combined: "#6366f1", // Darker indigo for better contrast with white text
 };
 
 export const STRATEGY_COLORS: Record<string, string> = {
