@@ -22,6 +22,32 @@ interface DailyPnlChartProps {
   endDate?: string;
 }
 
+function CustomTooltip({ active, payload, label }: any) {
+  if (!active || !payload || !payload.length) return null;
+
+  const value = payload[0].value as number;
+  const isPositive = value >= 0;
+
+  return (
+    <div
+      style={{
+        backgroundColor: "hsl(270 10% 12%)",
+        border: "1px solid hsl(270 10% 18%)",
+        borderRadius: "8px",
+        padding: "8px 12px",
+        fontSize: "12px",
+      }}
+    >
+      <div style={{ color: "hsl(270 5% 90%)", marginBottom: "4px" }}>
+        {label}
+      </div>
+      <div style={{ color: isPositive ? "#22c55e" : "#ef4444", fontWeight: 500 }}>
+        P&L: {formatCurrency(value)}
+      </div>
+    </div>
+  );
+}
+
 export function DailyPnlChart({ bot, startDate, endDate }: DailyPnlChartProps) {
   const data = useQuery(api.snapshots.getDailyPnl, {
     bot: bot || undefined,
@@ -80,16 +106,7 @@ export function DailyPnlChart({ bot, startDate, endDate }: DailyPnlChartProps) {
               tickLine={false}
               width={55}
             />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: "hsl(270 10% 12%)",
-                border: "1px solid hsl(270 10% 18%)",
-                borderRadius: "8px",
-                fontSize: "12px",
-              }}
-              labelStyle={{ color: "hsl(270 5% 90%)" }}
-              formatter={(value) => [formatCurrency(Number(value)), "P&L"]}
-            />
+            <Tooltip content={<CustomTooltip />} />
             <Bar dataKey="totalPnl" radius={[3, 3, 0, 0]}>
               {data.map((entry, index) => (
                 <Cell
